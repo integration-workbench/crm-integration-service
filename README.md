@@ -62,7 +62,7 @@ The default local address is `http://localhost:8080`.
 | GET | `/salesforce/contacts` | Salesforce |
 | GET | `/hubspot/contacts` | HubSpot |
 
-Example requests:
+These requests fetch the first page.
 
 ```bash
 curl -i http://localhost:8080/salesforce/contacts
@@ -92,7 +92,7 @@ A successful request returns HTTP `200` with a `ContactRetrievalResponse` object
 }
 ```
 
-The continuation token above is illustrative. Callers must use the value supplied by the provider rather than constructing one.
+The token above is an example. To request the next page, use the `continuationToken` from the previous response.
 
 | Field | Meaning |
 | --- | --- |
@@ -141,7 +141,7 @@ Each request retrieves one provider page. A successful response does not imply t
 | Provider | Retrieval behavior |
 | --- | --- |
 | Salesforce | Queries Contact fields through REST API `v66.0` and requests `batchSize=200` using `Sforce-Query-Options` |
-| HubSpot | Requests the Contacts API with `limit=10` |
+| HubSpot | Uses the Contacts API's default page size |
 
 Salesforce may return fewer records than the requested batch size. Use the returned metadata to determine whether another page exists.
 
@@ -154,9 +154,18 @@ Provider metadata is mapped as follows:
 | `hasMore` | Inverse of `done` | Whether `paging.next` exists |
 | `continuationToken` | `nextRecordsUrl` | `paging.next.after` |
 
-The connectors do not follow continuation values automatically. The local endpoints do not yet accept a continuation token.
+Both endpoints accept an optional `continuationToken` query parameter. Omit it to fetch the first page. When `hasMore` is `true`, send the token from the previous response to the same endpoint.
 
-Record ordering is not guaranteed by the local API. Full traversal and recovery are separate work tracked under KAN-51.
+Replace the example token in either command with the value returned for that provider.
+
+```bash
+curl -i --get 'http://localhost:8080/salesforce/contacts' \
+  --data-urlencode 'continuationToken=/services/data/v66.0/query/example-200'
+curl -i --get 'http://localhost:8080/hubspot/contacts' \
+  --data-urlencode 'continuationToken=288431635415'
+```
+
+Record ordering is not guaranteed by the local API. [Record Service](https://github.com/integration-workbench/record-service#import-contacts) follows these tokens across pages and saves a checkpoint for failed imports.
 
 ### Authentication recovery and errors
 
@@ -167,7 +176,7 @@ Access tokens are obtained and cached on the server.
 | Salesforce | HTTP `401` with the first error's `errorCode` equal to `INVALID_SESSION_ID` triggers a new JWT token exchange and one retry |
 | HubSpot | HTTP `401` with `category` equal to `EXPIRED_AUTHENTICATION` triggers a refresh-token exchange and one retry |
 
-The retry retains the retrieval endpoint and its configured limits. Salesforce also retains its batch-size header.
+The authentication retry uses the same request URL, including any continuation token. Salesforce also retains its batch-size header.
 
 If token replacement fails, the operation stops before another contact request. A failed retry is not retried again.
 
@@ -227,4 +236,4 @@ The Docker build uses `-DskipTests`; run the test suite separately.
 - Provider mappers normalize contacts and retrieval metadata.
 - `config` provides shared HTTP client and clock configuration.
 
-CRM writes, automatic synchronization, full pagination, Kafka messaging, and frontend applications remain separate capabilities.
+CRM writes, automatic synchronization, Kafka messaging, and frontend applications remain separate capabilities.
