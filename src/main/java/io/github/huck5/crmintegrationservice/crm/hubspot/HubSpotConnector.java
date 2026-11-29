@@ -36,8 +36,13 @@ public class HubSpotConnector extends AbstractOAuthConnector {
   }
 
   public ContactRetrievalResponse getContacts() throws URISyntaxException {
-    URI endpoint = new URI(
-      END_POINT + CONTACTS_URI);
+    return getContacts(null);
+  }
+
+  public ContactRetrievalResponse getContacts(String continuationToken) throws URISyntaxException {
+    String url = END_POINT + CONTACTS_URI + (continuationToken == null ? "" : "?after=" + continuationToken);
+
+    URI endpoint = new URI(url);
 
     HttpRequest request = buildGetRequest(endpoint);
 
